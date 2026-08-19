@@ -4,7 +4,10 @@ import pandas as pd
 
 from services.fpl_service import fetch_all_league_standings
 from utils import add_logo_fixed
-from config import CURRENT_SEASON, LEAGUE_ID
+import config
+
+LEAGUE_ID = getattr(config, "LEAGUE_ID", 1324562)
+CURRENT_SEASON = getattr(config, "CURRENT_SEASON", "2026/27")
 
 
 # --- CONFIG ---

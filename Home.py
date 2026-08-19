@@ -5,12 +5,13 @@ from zoneinfo import ZoneInfo
 
 from services.fpl_service import fetch_all_league_standings, fetch_bootstrap_static
 from utils import add_logo_fixed
-from config import (
-    CURRENT_SEASON,
-    LEAGUE_ID,
-    REGISTRATION_DEADLINE_IST,
-    REGISTRATION_FORM_URL,
-)
+import config
+
+# Use safe fallbacks while Streamlit Cloud rolls between deployments.
+LEAGUE_ID = getattr(config, "LEAGUE_ID", 1324562)
+CURRENT_SEASON = getattr(config, "CURRENT_SEASON", "2026/27")
+REGISTRATION_FORM_URL = getattr(config, "REGISTRATION_FORM_URL", "https://forms.gle/aE3rdhP5qQaPdKCK6")
+REGISTRATION_DEADLINE_IST = getattr(config, "REGISTRATION_DEADLINE_IST", "2026-08-21T17:00:00+05:30")
 
 st.set_page_config(page_title="Big Whammy - Home", layout="wide")
 

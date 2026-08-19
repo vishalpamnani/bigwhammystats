@@ -8,7 +8,14 @@ from services.winners_ledger import (
     totals_dataframe,
 )
 from utils import add_logo_fixed
-from config import CURRENT_SEASON, WINNERS_LEDGER_ARCHIVES
+import config
+
+CURRENT_SEASON = getattr(config, "CURRENT_SEASON", "2026/27")
+WINNERS_LEDGER_ARCHIVES = getattr(
+    config,
+    "WINNERS_LEDGER_ARCHIVES",
+    {"2025/26": config.DATA_DIR / "winners_ledger_2025_26.json"},
+)
 
 st.set_page_config(page_title="Winners' Tally", layout="wide")
 add_logo_fixed("TBWlogo.png", width=120, top=20, left=16)
