@@ -8,14 +8,23 @@ from services.winners_ledger import (
     totals_dataframe,
 )
 from utils import add_logo_fixed
+from config import CURRENT_SEASON, WINNERS_LEDGER_ARCHIVES
 
 st.set_page_config(page_title="Winners' Tally", layout="wide")
 add_logo_fixed("TBWlogo.png", width=120, top=20, left=16)
 
 st.title("🏦 Whammy Coins Ledger")
-st.caption("Final locked winners' tally for The Big Whammy 2025-26.")
+st.caption("Track the current season when results are final, or revisit a locked season archive.")
 
-ledger = load_winners_ledger()
+season_options = [CURRENT_SEASON, *WINNERS_LEDGER_ARCHIVES.keys()]
+selected_season = st.selectbox("Season", season_options, index=0)
+
+if selected_season == CURRENT_SEASON:
+    st.info(f"The {CURRENT_SEASON} winners' tally will be published after the season is complete.")
+    st.caption("Previous final tallies remain available from the season selector above.")
+    st.stop()
+
+ledger = load_winners_ledger(WINNERS_LEDGER_ARCHIVES[selected_season])
 df = ledger_dataframe(ledger)
 totals_df = totals_dataframe(ledger)
 
@@ -54,7 +63,7 @@ if selected == "All winners":
     st.download_button(
         "Download full ledger CSV",
         data=ledger_csv(display_df),
-        file_name="big_whammy_winners_ledger_2025_26.csv",
+        file_name=f"big_whammy_winners_ledger_{selected_season.replace('/', '_')}.csv",
         mime="text/csv",
     )
 else:

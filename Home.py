@@ -1,14 +1,16 @@
 # Home.py
 import streamlit as st
-import pandas as pd
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.fpl_service import fetch_all_league_standings, fetch_bootstrap_static
-from services.lps import elimination_schedule, participants_left_after_gw
-from services.articles import article_url, format_article_date, load_articles
 from utils import add_logo_fixed
-from config import LEAGUE_ID
+from config import (
+    CURRENT_SEASON,
+    LEAGUE_ID,
+    REGISTRATION_DEADLINE_IST,
+    REGISTRATION_FORM_URL,
+)
 
 st.set_page_config(page_title="Big Whammy - Home", layout="wide")
 
@@ -21,58 +23,74 @@ st.markdown("""
 Track your weekly awards 🏆, eliminations ❌, and overall table 📊 all in one place.
 """)
 
+# --- New season registration ---
+registration_deadline = datetime.fromisoformat(REGISTRATION_DEADLINE_IST)
+now_ist = datetime.now(ZoneInfo("Asia/Kolkata"))
+if now_ist < registration_deadline:
+    deadline_label = registration_deadline.strftime("%d %B, %I:%M %p IST")
+    st.markdown(
+        f"""
+        <div style="
+            margin: 1.2rem 0 2rem;
+            padding: 1.35rem 1.5rem;
+            border: 1px solid rgba(212, 175, 55, 0.52);
+            border-radius: 14px;
+            background: linear-gradient(115deg, #17243b, #253b57);
+            box-shadow: 0 8px 24px rgba(14, 23, 38, 0.15);
+            color: #ffffff;
+        ">
+            <div style="font-size: 0.78rem; font-weight: 700; letter-spacing: 0.12em; color: #f5d878;">
+                THE BIG WHAMMY · {CURRENT_SEASON}
+            </div>
+            <div style="font-size: 1.5rem; font-weight: 700; margin: 0.25rem 0 0.35rem;">
+                Registrations are open
+            </div>
+            <div style="font-size: 1rem; color: #e7edf6; margin-bottom: 1rem;">
+                Get your entry in before {deadline_label}.
+            </div>
+            <a href="{REGISTRATION_FORM_URL}" target="_blank" rel="noopener noreferrer" style="
+                display: inline-block;
+                background: #f5d878;
+                color: #17243b;
+                text-decoration: none;
+                font-weight: 700;
+                padding: 0.65rem 1rem;
+                border-radius: 8px;
+            ">Register for the new season →</a>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
 # League summary
 with st.spinner("Fetching league summary…"):
     standings = fetch_all_league_standings(LEAGUE_ID)
 
 st.subheader("📊 League Summary")
-st.write(f"**Total Managers:** {len(standings)}")
+if standings:
+    st.write(f"**Total Managers:** {len(standings)}")
+else:
+    st.info(f"The {CURRENT_SEASON} league table will appear here once managers begin joining and scoring.")
 
-# --- LPS schedule summary ---
+# --- Season status ---
 bs = fetch_bootstrap_static()
 events = bs.get("events", []) or []
 season_finished = max((event.get("id", 0) for event in events if event.get("finished")), default=0) >= 38
 
-leader_label = "Winner" if season_finished else "Current Leader"
-points_label = "Winning Points" if season_finished else "Leader Points"
-st.write(f"**{leader_label}:** {standings[0]['player_name']} ({standings[0]['entry_name']})")
-st.write(f"**{points_label}:** {standings[0]['total']}")
+if standings:
+    leader_label = "Winner" if season_finished else "Current Leader"
+    points_label = "Winning Points" if season_finished else "Leader Points"
+    st.write(f"**{leader_label}:** {standings[0]['player_name']} ({standings[0]['entry_name']})")
+    st.write(f"**{points_label}:** {standings[0]['total']}")
 
-# find next GW with eliminations (after latest completed GW)
 now_utc = datetime.now(timezone.utc)
-current_gw = None
-for ev in events:
-    if ev.get("finished"):
-        current_gw = ev["id"]
-next_gw = (current_gw or 0) + 1
+now_utc = datetime.now(timezone.utc)
 
-if next_gw <= 38 and elimination_schedule(next_gw) > 0:
-    st.write(f"**LPS Schedule:** {elimination_schedule(next_gw)} eliminations in GW {next_gw}")
-else:
-    st.write("**LPS Schedule:** No eliminations scheduled.")
-
-with st.expander("View full LPS elimination schedule"):
-    def lps_remaining_label(gw: int) -> str:
-        remaining = participants_left_after_gw(gw)
-        if gw == 36:
-            return f"{remaining} - 🥉 Third Last Person Standing race"
-        if gw == 37:
-            return f"{remaining} - 🥈 Second Last Person Standing race"
-        if gw == 38:
-            return f"{remaining} - 🥇 Last Person Standing"
-        return str(remaining)
-
-    schedule_df = pd.DataFrame(
-        [
-            {
-                "Gameweek": f"GW {gw}",
-                "Eliminations": elimination_schedule(gw),
-                "Participants Left": lps_remaining_label(gw),
-            }
-            for gw in range(1, 39)
-        ]
+with st.expander("Last Person Standing schedule"):
+    st.info(
+        "The elimination schedule will be decided once all participants are locked in "
+        "and we have the final participant count."
     )
-    st.dataframe(schedule_df, use_container_width=True, hide_index=True)
 
 # --- Next Deadline (IST) ---
 try:
@@ -109,50 +127,80 @@ try:
 except Exception:
     st.write("**Next Deadline:** unavailable.")
 
-# Navigation buttons
-st.subheader("Explore")
-col1, col2, col3 = st.columns(3)
-with col1:
-    if st.button("📊 Standings", use_container_width=True):
-        st.switch_page("pages/1_Big_Whammy_Table.py")
-with col2:
-    if st.button("🏅 Gameweek Slammers", use_container_width=True):
-        st.switch_page("pages/2_Gameweek_Slammers.py")
-with col3:
-    if st.button("💀 Last Person Standing", use_container_width=True):
-        st.switch_page("pages/3_Last_Person_Standing.py")
+# --- Season awards ---
+st.subheader("🏆 Awards up for grabs")
+st.caption("The prizes for this season will be confirmed once registrations close.")
 
-col4, col5, col6 = st.columns(3)
-with col4:
-    if st.button("💪 Iron Man", use_container_width=True):
-        st.switch_page("pages/4_Iron_Man.py")
-with col5:
-    if st.button("🃏 Wildcard Wizard", use_container_width=True):
-        st.switch_page("pages/5_Wildcard_Wizard.py")
-with col6:
-    if st.button("🚀 Late Surge", use_container_width=True):
-        st.switch_page("pages/6_Late_Surge.py")
+awards = [
+    ("Manager of the Season", "Finish first in the final Big Whammy table."),
+    ("Second Place", "Finish second in the final Big Whammy table."),
+    ("Third Place", "Finish third in the final Big Whammy table."),
+    ("Fourth Place", "Finish fourth in the final Big Whammy table."),
+    ("Europa 1", "Finish fifth in the final Big Whammy table."),
+    ("Europa 2", "Finish sixth in the final Big Whammy table."),
+    ("Gameweek Slammer", "Highest net score in a gameweek."),
+    ("Second Gameweek Slammer", "Second-highest net score in a gameweek."),
+    ("Third Gameweek Slammer", "Third-highest net score in a gameweek."),
+    ("Knockout Cup", "Win the official FPL knockout cup."),
+    ("Knockout Cup Runner-up", "Finish second in the official FPL knockout cup."),
+    ("Knockout Cup Semi-finalist 1", "One of the two losing semi-finalists."),
+    ("Knockout Cup Semi-finalist 2", "One of the two losing semi-finalists."),
+    ("Iron Man", "Make the biggest rank climb from GW19 to GW38."),
+    ("Iron Man Runner-up", "Make the second-biggest rank climb."),
+    ("Everest Award", "Highest single-gameweek score without using a chip."),
+    ("Last Person Standing", "Be the final survivor in the elimination race."),
+    ("Second Last Person Standing", "Be the second-last survivor."),
+    ("Third Last Person Standing", "Be the third-last survivor."),
+    ("Wildcard Wizard", "Highest score in a gameweek using a Wildcard."),
+    ("Late Surge Award", "Biggest combined points haul across GW34–GW38."),
+]
 
-col7, col8, _ = st.columns(3)
-with col7:
-    if st.button("🏔️ Everest Award", use_container_width=True):
-        st.switch_page("pages/7_Everest_Award.py")
-with col8:
-    if st.button("🏆 Knockout Cup", use_container_width=True):
-        st.switch_page("pages/8_Knockout_Cup.py")
+st.markdown(
+    """
+    <style>
+    .award-card {
+        min-height: 104px;
+        margin-bottom: 0.8rem;
+        padding: 1rem 1.1rem;
+        border: 1px solid rgba(49, 51, 63, 0.14);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.025);
+    }
+    .award-number {
+        color: #b18a28;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        margin-bottom: 0.35rem;
+    }
+    .award-title {
+        font-size: 1rem;
+        font-weight: 700;
+        margin-bottom: 0.25rem;
+    }
+    .award-detail {
+        font-size: 0.88rem;
+        opacity: 0.72;
+        line-height: 1.4;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-if st.button("🏦 Winners' Tally", use_container_width=True):
-    st.switch_page("pages/9_Winners_Tally.py")
-
-# --- Latest Articles ---
-articles = load_articles()
-if articles:
-    st.subheader("📝 Latest Articles")
-    for article in articles[:3]:
-        with st.container(border=True):
-            st.markdown(f"### [{article.title}]({article_url(article.slug)})")
-            st.caption(
-                f"{format_article_date(article)} · {article.author} · {article.category}"
+for start in range(0, len(awards), 3):
+    columns = st.columns(3)
+    for number, (column, (title, description)) in enumerate(
+        zip(columns, awards[start : start + 3]), start=start + 1
+    ):
+        with column:
+            st.markdown(
+                f"""
+                <div class="award-card">
+                    <div class="award-number">{number:02d}</div>
+                    <div class="award-title">{title}</div>
+                    <div class="award-detail">{description}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
-            if article.summary:
-                st.write(article.summary)

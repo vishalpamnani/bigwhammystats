@@ -47,7 +47,6 @@ PAYOUTS = {
     "third_last_person_standing": 3000,
     "wildcard_wizard": 3000,
     "late_surge": 3000,
-    "diogo_jota_tribute": 3000,
 }
 
 
@@ -276,20 +275,6 @@ def _overall_entries(league_id: int) -> List[Dict[str, Any]]:
                 )
             )
 
-    jota_rows = [row for row in standings if int(row.get("rank", 0)) == 20]
-    jota_payout = _split_pot(PAYOUTS["diogo_jota_tribute"], jota_rows)
-    for row in jota_rows:
-        entries.append(
-            _entry(
-                row.get("player_name", ""),
-                row.get("entry_name", ""),
-                "Diogo Jota Tribute Award",
-                "Final Big Whammy rank 20",
-                "#20 Finish",
-                jota_payout,
-                "Overall Standings",
-            )
-        )
     return entries
 
 
