@@ -21,7 +21,7 @@ st.title("🏡 Welcome to The Big Whammy!")
 
 # Intro text
 st.markdown("""  
-Track your weekly awards 🏆, eliminations ❌, and overall table 📊 all in one place.
+Track your weekly awards, eliminations, and overall table all in one place.
 """)
 
 # --- New season registration ---
