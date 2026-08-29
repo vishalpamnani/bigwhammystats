@@ -51,9 +51,21 @@ if not articles:
     st.stop()
 
 st.subheader("Latest")
-for article in articles:
+for index, article in enumerate(articles):
     with st.container(border=True):
-        st.markdown(f"### [{article.title}]({article_url(article.slug)})")
+        new_badge = ""
+        if index == 0:
+            new_badge = (
+                ' <span style="display:inline-block; margin-left:0.35rem; '
+                'padding:0.14rem 0.45rem; border:1px solid #9bd5ad; '
+                'border-radius:999px; background:#eaf7ee; color:#176b3a; '
+                'font-size:0.55em; font-weight:700; letter-spacing:0.04em; '
+                'vertical-align:middle;">NEW</span>'
+            )
+        st.markdown(
+            f"### [{article.title}]({article_url(article.slug)}){new_badge}",
+            unsafe_allow_html=True,
+        )
         st.caption(
             f"{format_article_date(article)} · {article.author} · {article.category}"
         )

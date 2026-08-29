@@ -128,7 +128,6 @@ def load_articles(include_drafts: bool = False) -> List[Article]:
     return sorted(
         articles,
         key=lambda item: (
-            item.featured,
             item.published_at or date.min,
             item.title.lower(),
         ),

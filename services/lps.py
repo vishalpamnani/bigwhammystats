@@ -2,36 +2,26 @@
 from typing import Dict, List, Any, Tuple
 import random
 
-LPS_STARTERS = 96
+LPS_STARTERS = 95
 
 
 def elimination_schedule(gw: int) -> int:
     """
-    LPS schedule for 96 starters.
+    LPS schedule for 95 starters.
 
     After GW36 there are 3 managers left. GW37 decides Third Last Person
     Standing, GW38 decides Second Last Person Standing, and the final survivor
     is the winner.
     """
-    if gw == 1:
+    if 1 <= gw <= 2:
         return 0
-    if 2 <= gw <= 6:
+    if 3 <= gw <= 6:
         return 2
-    if 7 <= gw <= 27:
+    if 7 <= gw <= 30:
         return 3
-    if 28 <= gw <= 32:
+    if 31 <= gw <= 36:
         return 2
-    if gw == 33:
-        return 3
-    if gw == 34:
-        return 3
-    if gw == 35:
-        return 3
-    if gw == 36:
-        return 1
-    if gw == 37:
-        return 1
-    if gw == 38:
+    if 37 <= gw <= 38:
         return 1
     return 0
 
@@ -39,6 +29,18 @@ def elimination_schedule(gw: int) -> int:
 def participants_left_after_gw(gw: int, starters: int = LPS_STARTERS) -> int:
     eliminations = sum(elimination_schedule(item) for item in range(1, gw + 1))
     return max(0, starters - eliminations)
+
+
+def lps_schedule_rows() -> List[Dict[str, Any]]:
+    """Return the published LPS schedule, one row for each Gameweek."""
+    return [
+        {
+            "Gameweek": f"GW{gw}",
+            "Eliminations": elimination_schedule(gw) or "—",
+            "Teams Remaining": participants_left_after_gw(gw),
+        }
+        for gw in range(1, 39)
+    ]
 
 def coin_toss_seeded(items: List[Any], gw: int) -> List[Any]:
     """

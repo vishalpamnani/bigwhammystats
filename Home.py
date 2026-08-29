@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.fpl_service import fetch_all_league_standings, fetch_bootstrap_static
+from services.lps import elimination_schedule
 from utils import add_logo_fixed
 import config
 
@@ -76,7 +77,10 @@ else:
 # --- Season status ---
 bs = fetch_bootstrap_static()
 events = bs.get("events", []) or []
-season_finished = max((event.get("id", 0) for event in events if event.get("finished")), default=0) >= 38
+latest_completed_gw = max(
+    (event.get("id", 0) for event in events if event.get("finished")), default=0
+)
+season_finished = latest_completed_gw >= 38
 
 if standings:
     leader_label = "Winner" if season_finished else "Current Leader"
@@ -85,13 +89,6 @@ if standings:
     st.write(f"**{points_label}:** {standings[0]['total']}")
 
 now_utc = datetime.now(timezone.utc)
-now_utc = datetime.now(timezone.utc)
-
-with st.expander("Last Person Standing schedule"):
-    st.info(
-        "The elimination schedule will be decided once all participants are locked in "
-        "and we have the final participant count."
-    )
 
 # --- Next Deadline (IST) ---
 try:
@@ -128,9 +125,19 @@ try:
 except Exception:
     st.write("**Next Deadline:** unavailable.")
 
+next_lps_gw = latest_completed_gw + 1
+if next_lps_gw <= 38:
+    eliminations = elimination_schedule(next_lps_gw)
+    elimination_label = "elimination" if eliminations == 1 else "eliminations"
+    st.write(
+        f"**LPS Schedule:** GW{next_lps_gw} — {eliminations} {elimination_label}"
+    )
+else:
+    st.write("**LPS Schedule:** Complete")
+
 # --- Season awards ---
 st.subheader("🏆 Awards up for grabs")
-st.caption("The prizes for this season will be confirmed once registrations close.")
+st.caption("Go to Awards and Rules page for more details.")
 
 awards = [
     ("Manager of the Season", "Finish first in the final Big Whammy table."),
