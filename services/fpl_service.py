@@ -39,24 +39,30 @@ def fetch_bootstrap_static() -> Dict[str, Any]:
 
 # -------- League / standings (handles pagination to fetch >50 entries) --------
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
-def fetch_all_league_standings(league_id: int) -> List[Dict[str, Any]]:
-    """
-    Returns full classic-league standings across all pages.
-    Each item contains: entry, entry_name, player_name, rank, total, etc.
-    """
+def _fetch_league_standings_pages(league_id: int) -> Tuple[List[Dict[str, Any]], bool]:
     results: List[Dict[str, Any]] = []
     page = 1
     while True:
         url = f"https://fantasy.premierleague.com/api/leagues-classic/{league_id}/standings/?page_standings={page}"
         data = safe_request(url)
-        if not data:
-            break
-        page_results = data.get("standings", {}).get("results", [])
+        standings = data.get("standings")
+        if not isinstance(standings, dict):
+            return results, False
+        page_results = standings.get("results")
+        if not isinstance(page_results, list):
+            return results, False
         results.extend(page_results)
-        has_next = data.get("standings", {}).get("has_next", False)
+        has_next = standings.get("has_next")
         if not has_next:
-            break
+            return results, has_next is False
         page += 1
+
+
+def fetch_all_league_standings(league_id: int, *, require_complete: bool = False) -> List[Dict[str, Any]]:
+    """Fetch classic-league standings across all pages through the shared cache."""
+    results, complete = _fetch_league_standings_pages(league_id)
+    if require_complete and not complete:
+        raise ValueError(f"FPL standings for league {league_id} are incomplete.")
     return results
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)

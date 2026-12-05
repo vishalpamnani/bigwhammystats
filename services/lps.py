@@ -1,6 +1,8 @@
 # services/lps.py
-from typing import Dict, List, Any, Tuple
 import random
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Any, Dict, List
 
 LPS_STARTERS = 95
 
@@ -42,30 +44,84 @@ def lps_schedule_rows() -> List[Dict[str, Any]]:
         for gw in range(1, 39)
     ]
 
-def coin_toss_seeded(items: List[Any], gw: int) -> List[Any]:
-    """
-    Deterministic shuffle per GW so results are stable/reproducible for ties that go that deep.
-    """
-    rng = random.Random(gw * 10_007)  # stable seed from GW
-    items_copy = items[:]
-    rng.shuffle(items_copy)
-    return items_copy
 
-def sort_key_for_bottom_cut(
-    net_points: int,
-    overall_rank: int,
-    minus_points: int
-) -> Tuple[int, int, int]:
-    """
-    Sort ascending by elimination priority:
-    1) Fewest net points (worse first)
-    2) Worst overall rank (bigger number is worse) -> descending => use negative sign trick by returning -rank? No:
-       We want worse first, so key should put larger rank earlier => use rank directly but invert overall sort sense by providing it as (+rank)
-    3) More minus points (worse first)
-    """
-    return (net_points, overall_rank, -(-minus_points))  # same as (net_points, overall_rank, minus_points)
+class LpsReplayError(Exception):
+    """The available inputs cannot establish a valid LPS result."""
 
-# NOTE on goals scored/conceded tie-breakers:
-# We skip them for now because they require per-player live stats aggregation.
-# If ties remain after minus_points, we fall back to deterministic coin toss.
-# redeploy trigger
+
+@dataclass(frozen=True)
+class LpsScore:
+    entry_id: int
+    gross_points: int
+    transfer_hits: int
+    overall_points: int
+    goals_scored: int | None = None
+    goals_conceded: int | None = None
+
+    @property
+    def net_points(self) -> int:
+        return self.gross_points - self.transfer_hits
+
+
+@dataclass(frozen=True)
+class LpsReplay:
+    eliminations: dict[int, list[LpsScore]]
+    survivors: set[int]
+
+
+def _select_eliminations(scores: list[LpsScore], slots: int, gw: int) -> list[LpsScore]:
+    def priority(score: LpsScore) -> tuple[int, int, int]:
+        return score.net_points, score.overall_points, -score.transfer_hits
+
+    ordered = sorted(scores, key=priority)
+    cutoff = priority(ordered[slots - 1])
+    if cutoff != priority(ordered[slots]):
+        return ordered[:slots]
+
+    eliminated = [score for score in ordered if priority(score) < cutoff]
+    tied = [score for score in ordered if priority(score) == cutoff]
+    for field, direction in (("goals_scored", 1), ("goals_conceded", -1)):
+        values = [getattr(score, field) for score in tied]
+        if None in values:
+            entries = ", ".join(str(score.entry_id) for score in tied)
+            raise LpsReplayError(
+                f"GW{gw} cutoff tie for entries {entries} requires verified "
+                f"{field.replace('_', ' ')} under the published LPS rules."
+            )
+
+        ranked = sorted(zip(values, tied), key=lambda pair: direction * pair[0])
+        remaining = slots - len(eliminated)
+        cutoff_value = ranked[remaining - 1][0]
+        if cutoff_value != ranked[remaining][0]:
+            return eliminated + [score for _, score in ranked[:remaining]]
+        eliminated.extend(score for value, score in ranked if direction * value < direction * cutoff_value)
+        tied = [score for value, score in ranked if value == cutoff_value]
+
+    # Stable input order and a gameweek seed make a full tie reproducible.
+    tied.sort(key=lambda score: score.entry_id)
+    random.Random(gw * 10_007).shuffle(tied)
+    return eliminated + tied[:slots - len(eliminated)]
+
+
+def replay_lps(
+    entry_ids: Iterable[int],
+    through_gw: int,
+    score_for: Callable[[int, int], LpsScore],
+) -> LpsReplay:
+    """Replay the published schedule using scores for each week and surviving entry."""
+    survivors = set(entry_ids)
+    eliminations: dict[int, list[LpsScore]] = {}
+    for gw in range(1, through_gw + 1):
+        slots = elimination_schedule(gw)
+        if not slots or len(survivors) <= 1:
+            eliminations[gw] = []
+            continue
+        if slots >= len(survivors):
+            raise LpsReplayError(f"GW{gw} cannot eliminate {slots} entries from a field of {len(survivors)}.")
+
+        scores = [score_for(entry_id, gw) for entry_id in sorted(survivors)]
+        eliminated = _select_eliminations(scores, slots, gw)
+        eliminations[gw] = eliminated
+        survivors.difference_update(score.entry_id for score in eliminated)
+
+    return LpsReplay(eliminations, survivors)

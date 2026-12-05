@@ -18,9 +18,10 @@ from services.awards import (
 from services.fpl_service import (
     compute_net_points,
     fetch_all_league_standings,
+    fetch_bootstrap_static,
     fetch_entry_event_picks,
 )
-from services.lps import coin_toss_seeded, elimination_schedule
+from services.lps_fpl import latest_checked_lps_gw, load_lps_replay
 from services.snapshots import get_or_capture_league_rank_snapshot
 
 LEDGER_PATH = BASE_DIR / "data" / "winners_ledger_2025_26.json"
@@ -353,91 +354,41 @@ def _iron_man_entries(league_id: int) -> List[Dict[str, Any]]:
 
 
 def _lps_entries(league_id: int) -> List[Dict[str, Any]]:
-    standings = fetch_all_league_standings(league_id)
-    idx_by_entry = {int(row["entry"]): row for row in standings}
-    survivors = set(idx_by_entry)
-    elimination_log: Dict[int, List[Dict[str, Any]]] = {}
-
-    for gw in range(1, 39):
-        n_elim = elimination_schedule(gw)
-        if n_elim == 0 or len(survivors) <= 1:
-            elimination_log[gw] = []
-            continue
-
-        rows = []
-        for entry_id in survivors:
-            picks = fetch_entry_event_picks(entry_id, gw)
-            points = compute_net_points(picks)
-            standing = idx_by_entry.get(entry_id, {})
-            rows.append(
-                {
-                    "entry": entry_id,
-                    "Manager": standing.get("player_name", ""),
-                    "Team": standing.get("entry_name", ""),
-                    "OverallRank": int(standing.get("rank", 10**9)),
-                    "OverallPoints": int(standing.get("total", 0)),
-                    "RawPoints": int(points["raw_points"]),
-                    "MinusPoints": int(points["minus_points"]),
-                    "NetPoints": int(points["net_points"]),
-                }
-            )
-
-        df = pd.DataFrame(rows).sort_values(
-            by=["NetPoints", "OverallRank", "MinusPoints"],
-            ascending=[True, True, False],
-        ).reset_index(drop=True)
-
-        threshold = df.iloc[n_elim - 1]["NetPoints"] if n_elim < len(df) else df.iloc[-1]["NetPoints"]
-        bottom_block = df[df["NetPoints"] <= threshold].copy()
-        strict_out = bottom_block[bottom_block["NetPoints"] < bottom_block["NetPoints"].max()].copy()
-        remaining_slots = max(0, n_elim - len(strict_out))
-        tied_group = bottom_block[bottom_block["NetPoints"] == bottom_block["NetPoints"].max()].copy()
-
-        eliminated_rows = [row for _, row in strict_out.iterrows()]
-        if remaining_slots > 0 and len(tied_group) > 0:
-            tied_group = tied_group.sort_values(
-                by=["OverallRank", "MinusPoints"],
-                ascending=[False, False],
-            ).reset_index(drop=True)
-            if remaining_slots < len(tied_group):
-                tied_group = pd.DataFrame(coin_toss_seeded(list(tied_group.to_dict("records")), gw))
-            eliminated_rows.extend([tied_group.iloc[i] for i in range(min(remaining_slots, len(tied_group)))])
-
-        eliminated_entries = []
-        for row in eliminated_rows:
-            entry_id = int(row["entry"])
-            if entry_id not in survivors:
-                continue
-            survivors.remove(entry_id)
-            eliminated_entries.append(dict(row))
-        elimination_log[gw] = eliminated_entries
+    through_gw = min(38, latest_checked_lps_gw(fetch_bootstrap_static()))
+    if through_gw == 0:
+        return []
+    idx_by_entry, replay = load_lps_replay(league_id, through_gw)
+    if through_gw < 38:
+        return []
 
     entries = []
-    third_last = elimination_log.get(37, [])
-    second_last = elimination_log.get(38, [])
-    winner_entry = next(iter(survivors)) if survivors else None
+    third_last = replay.eliminations[37]
+    second_last = replay.eliminations[38]
+    winner_entry = next(iter(replay.survivors)) if len(replay.survivors) == 1 else None
 
     if third_last:
-        row = third_last[0]
+        score = third_last[0]
+        standing = idx_by_entry[score.entry_id]
         entries.append(
             _entry(
-                row["Manager"],
-                row["Team"],
+                standing.get("player_name", ""),
+                standing.get("entry_name", ""),
                 "Third Last Person Standing",
-                f"Eliminated in GW37 with {row['NetPoints']} net points",
+                f"Eliminated in GW37 with {score.net_points} net points",
                 "Third Last",
                 PAYOUTS["third_last_person_standing"],
                 "Last Person Standing",
             )
         )
     if second_last:
-        row = second_last[0]
+        score = second_last[0]
+        standing = idx_by_entry[score.entry_id]
         entries.append(
             _entry(
-                row["Manager"],
-                row["Team"],
+                standing.get("player_name", ""),
+                standing.get("entry_name", ""),
                 "Second Last Person Standing",
-                f"Eliminated in GW38 with {row['NetPoints']} net points",
+                f"Eliminated in GW38 with {score.net_points} net points",
                 "Second Last",
                 PAYOUTS["second_last_person_standing"],
                 "Last Person Standing",
