@@ -1,7 +1,7 @@
 # services/lps.py
 import random
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, List
 
 LPS_STARTERS = 95
@@ -57,6 +57,7 @@ class LpsScore:
     overall_points: int
     goals_scored: int | None = None
     goals_conceded: int | None = None
+    tie_breaker: str | None = None
 
     @property
     def net_points(self) -> int:
@@ -68,6 +69,15 @@ class LpsReplay:
     eliminations: dict[int, list[LpsScore]]
     survivors: set[int]
 
+    def survivors_after(self, gw: int) -> set[int]:
+        """Recover an earlier surviving field from the finalized replay."""
+        return self.survivors | {
+            score.entry_id
+            for week, scores in self.eliminations.items()
+            if week > gw
+            for score in scores
+        }
+
 
 def _select_eliminations(scores: list[LpsScore], slots: int, gw: int) -> list[LpsScore]:
     def priority(score: LpsScore) -> tuple[int, int, int]:
@@ -75,12 +85,27 @@ def _select_eliminations(scores: list[LpsScore], slots: int, gw: int) -> list[Lp
 
     ordered = sorted(scores, key=priority)
     cutoff = priority(ordered[slots - 1])
-    if cutoff != priority(ordered[slots]):
-        return ordered[:slots]
+    first_survivor = ordered[slots]
 
-    eliminated = [score for score in ordered if priority(score) < cutoff]
+    # A criterion is relevant only if it separates an eliminated entry from the surviving cutoff.
+    def record_primary_tie_break(score: LpsScore) -> LpsScore:
+        if score.net_points != first_survivor.net_points:
+            return score
+        criterion = (
+            "Cumulative overall points" if score.overall_points != first_survivor.overall_points
+            else "Transfer hits"
+        )
+        return replace(score, tie_breaker=criterion)
+
+    if cutoff != priority(first_survivor):
+        return [record_primary_tie_break(score) for score in ordered[:slots]]
+
+    eliminated = [record_primary_tie_break(score) for score in ordered if priority(score) < cutoff]
     tied = [score for score in ordered if priority(score) == cutoff]
-    for field, direction in (("goals_scored", 1), ("goals_conceded", -1)):
+    for field, direction, criterion in (
+        ("goals_scored", 1, "Goals scored"),
+        ("goals_conceded", -1, "Goals conceded"),
+    ):
         values = [getattr(score, field) for score in tied]
         if None in values:
             entries = ", ".join(str(score.entry_id) for score in tied)
@@ -93,14 +118,18 @@ def _select_eliminations(scores: list[LpsScore], slots: int, gw: int) -> list[Lp
         remaining = slots - len(eliminated)
         cutoff_value = ranked[remaining - 1][0]
         if cutoff_value != ranked[remaining][0]:
-            return eliminated + [score for _, score in ranked[:remaining]]
-        eliminated.extend(score for value, score in ranked if direction * value < direction * cutoff_value)
+            return eliminated + [replace(score, tie_breaker=criterion) for _, score in ranked[:remaining]]
+        eliminated.extend(
+            replace(score, tie_breaker=criterion)
+            for value, score in ranked
+            if direction * value < direction * cutoff_value
+        )
         tied = [score for value, score in ranked if value == cutoff_value]
 
     # Stable input order and a gameweek seed make a full tie reproducible.
     tied.sort(key=lambda score: score.entry_id)
     random.Random(gw * 10_007).shuffle(tied)
-    return eliminated + tied[:slots - len(eliminated)]
+    return eliminated + [replace(score, tie_breaker="Coin toss") for score in tied[:slots - len(eliminated)]]
 
 
 def replay_lps(
