@@ -5,14 +5,15 @@ import streamlit as st
 
 from config import LEAGUE_ID
 from services.fpl_service import CACHE_TTL, fetch_bootstrap_static
-from services.lps import LpsReplay, LpsReplayError
+from services.lps import LPS_REPLAY_CACHE_VERSION, LpsReplay, LpsReplayError
 from services.lps_fpl import latest_checked_lps_gw, load_lps_replay
 from services.lps_history import LpsHistoryRow, elimination_history, filter_elimination_history
 from utils import add_logo_fixed
 
 
 @st.cache_data(ttl=CACHE_TTL, show_spinner=False)
-def cached_replay(league_id: int, through_gw: int):
+def cached_replay(league_id: int, through_gw: int, replay_cache_version: int):
+    """Cache the replay by league, gameweek, and replay version."""
     return load_lps_replay(league_id, through_gw)
 
 
@@ -176,7 +177,7 @@ latest_error = None
 if latest_completed_gw:
     try:
         with st.spinner("Loading league standings…"):
-            latest_replay = cached_replay(LEAGUE_ID, latest_completed_gw)
+            latest_replay = cached_replay(LEAGUE_ID, latest_completed_gw, LPS_REPLAY_CACHE_VERSION)
     except LpsReplayError as error:
         latest_error = str(error)
 
@@ -192,7 +193,9 @@ with results_tab:
     else:
         # An incomplete later round should not block a valid earlier gameweek.
         try:
-            show_gameweek_results(selected_gw, *cached_replay(LEAGUE_ID, selected_gw))
+            show_gameweek_results(
+                selected_gw, *cached_replay(LEAGUE_ID, selected_gw, LPS_REPLAY_CACHE_VERSION)
+            )
         except LpsReplayError as error:
             st.warning(str(error))
 

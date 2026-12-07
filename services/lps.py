@@ -6,6 +6,9 @@ from typing import Any, Dict, List
 
 LPS_STARTERS = 95
 
+# Increment when replay structure, calculation logic, or tie-breaker metadata changes.
+LPS_REPLAY_CACHE_VERSION = 1
+
 
 def elimination_schedule(gw: int) -> int:
     """

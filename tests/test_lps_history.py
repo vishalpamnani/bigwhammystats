@@ -5,7 +5,15 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from config import LEAGUE_ID
-from services.lps import LpsReplayError, LpsScore, _select_eliminations, elimination_schedule, replay_lps
+from services.lps import (
+    LPS_REPLAY_CACHE_VERSION,
+    LpsReplayError,
+    LpsScore,
+    _select_eliminations,
+    elimination_schedule,
+    replay_lps,
+)
+from services.lps_fpl import load_lps_replay
 from services.lps_history import elimination_history, filter_elimination_history
 
 
@@ -141,6 +149,45 @@ class HistoryPageTests(unittest.TestCase):
         self.assertEqual([metric.value for metric in history.metric], ["7", "7", "0"])
         self.assertEqual(history.info[0].value, "No eliminations yet.")
         self.assertFalse(history.dataframe)
+
+    def test_replay_version_rebuilds_once_and_reuses_warm_fpl_inputs(self):
+        def fpl_response(url):
+            if url.endswith("/bootstrap-static/"):
+                return self.bootstrap
+            if url.endswith("/history/"):
+                entry = int(url.split("/")[-3])
+                return {"current": [
+                    {"event": gw, "points": entry, "event_transfers_cost": 0, "total_points": 20 * gw + entry}
+                    for gw in (3, 4)
+                ]}
+            self.assertTrue(url.endswith(f"/{LEAGUE_ID}/standings/?page_standings=1"))
+            return {"standings": {
+                "results": [dict(row, entry=entry) for entry, row in self.standings.items()],
+                "has_next": False,
+            }}
+
+        with (
+            patch("services.fpl_service.safe_request", side_effect=fpl_response) as request,
+            patch("services.lps_fpl.load_lps_replay", wraps=load_lps_replay) as load,
+        ):
+            app = self.app().run()
+            self.assertFalse(app.exception)
+            self.assert_metrics(app)
+            load.assert_called_once_with(LEAGUE_ID, 4)
+            warm_request_count = request.call_count
+            self.assertEqual(warm_request_count, len(self.standings) + 2)
+
+            app.run()
+            load.assert_called_once_with(LEAGUE_ID, 4)
+            with patch("services.lps.LPS_REPLAY_CACHE_VERSION", LPS_REPLAY_CACHE_VERSION + 1):
+                app.run()
+                self.assertFalse(app.exception)
+                self.assert_metrics(app)
+                self.assertEqual(load.call_count, 2)
+                self.assertEqual(request.call_count, warm_request_count)
+                app.run()
+                self.assertEqual(load.call_count, 2)
+                self.assertEqual(request.call_count, warm_request_count)
 
     def test_later_incomplete_data_leaves_earlier_results_available(self):
         def load(_league_id, gw):

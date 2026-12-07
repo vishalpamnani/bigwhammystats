@@ -1,6 +1,17 @@
 # bigwhammystats
 Streamlit app to track The Big Whammy league stats, awards, and standings.
 
+## LPS deployments
+
+Start a fresh Streamlit worker whenever a deployment changes shared LPS modules.
+On Streamlit Community Cloud, use **Reboot app** after the new revision is deployed
+if the update reused the running worker. Verify both LPS tabs after the worker starts.
+
+Increment `LPS_REPLAY_CACHE_VERSION` in [services/lps.py](services/lps.py)
+whenever the replay structure, elimination calculation logic, or tie-breaker
+metadata changes. The version invalidates the derived replay cache. It leaves
+the FPL bootstrap, standings, and entry history cache keys intact.
+
 ## Articles
 
 Articles are Markdown files stored in `articles/`.
