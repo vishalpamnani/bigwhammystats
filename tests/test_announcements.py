@@ -141,6 +141,24 @@ class AnnouncementPageTests(unittest.TestCase):
         self.scores = slammers([70, 67, 64, 64])
         self.path = "pages/11_Announcement_Centre.py"
 
+    def test_component_registers_when_navigating_from_home(self):
+        standings = {i: {} for i in range(1, 5)}
+        replay = replay_lps(standings, 2, lambda *_: self.fail("No scheduled eliminations"))
+        with (
+            patch("services.fpl_service.fetch_bootstrap_static", return_value=self.bootstrap),
+            patch("services.fpl_service.fetch_all_league_standings", return_value=[]),
+            patch("services.slammers_fpl.load_slammers", return_value=self.scores),
+            patch("services.lps_fpl.cached_replay", return_value=(standings, replay)),
+        ):
+            app = AppTest.from_file("Home.py").run()
+            self.assertFalse(app.exception)
+            app.switch_page(self.path).run()
+            self.assertFalse(app.exception)
+            self.assertEqual(app.selectbox[0].value, 2)
+            components = app.get("component_instance")
+            self.assertEqual(len(components), 1)
+            self.assertEqual(components[0].proto.component_name, "components.announcement_editor.announcement_editor")
+
     def test_default_latest_gw_editor_and_agreement_with_awards(self):
         standings = {i: {} for i in range(1, 5)}
         replay = replay_lps(standings, 2, lambda *_: self.fail("No scheduled eliminations"))

@@ -1,8 +1,6 @@
-from pathlib import Path
-
 import streamlit as st
-from streamlit.components.v1 import declare_component
 
+from components.announcement_editor import announcement_editor
 from config import CURRENT_SEASON, LEAGUE_ID, SLAMMER_PRIZES_WC_BY_SEASON
 from services.announcements import AnnouncementType, finalized_gameweeks, format_announcement, whatsapp_share_url
 from services.fpl_service import fetch_bootstrap_static
@@ -11,12 +9,6 @@ from services.lps_fpl import cached_replay
 from services.slammers import SlammerDataError
 from services.slammers_fpl import load_slammers
 from utils import add_logo_fixed
-
-
-announcement_editor = declare_component(
-    "announcement_editor",
-    path=str(Path(__file__).resolve().parents[1] / "components" / "announcement_editor"),
-)
 
 
 @st.fragment
