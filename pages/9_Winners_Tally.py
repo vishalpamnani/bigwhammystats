@@ -23,10 +23,10 @@ add_logo_fixed("TBWlogo.png", width=120, top=20, left=16)
 st.title("🏦 Whammy Coins Ledger")
 st.caption("Track the current season when results are final, or revisit a locked season archive.")
 
-season_options = [CURRENT_SEASON, *WINNERS_LEDGER_ARCHIVES.keys()]
+season_options = list(dict.fromkeys([CURRENT_SEASON, *WINNERS_LEDGER_ARCHIVES]))
 selected_season = st.selectbox("Season", season_options, index=0)
 
-if selected_season == CURRENT_SEASON:
+if selected_season not in WINNERS_LEDGER_ARCHIVES:
     st.info(f"The {CURRENT_SEASON} winners' tally will be published after the season is complete.")
     st.caption("Previous final tallies remain available from the season selector above.")
     st.stop()

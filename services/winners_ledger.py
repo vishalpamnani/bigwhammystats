@@ -1,14 +1,22 @@
 import csv
 import io
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
 import pandas as pd
 
-from config import BASE_DIR, IRON_MAN_BASE_GW, LEAGUE_ID
+from config import (
+    CURRENT_SEASON,
+    CURRENT_WINNERS_LEDGER_PATH,
+    IRON_MAN_BASE_GW,
+    LEAGUE_ID,
+    SLAMMER_PRIZES_WC_BY_SEASON,
+    WINNERS_LEDGER_ARCHIVES,
+)
 from services.awards import (
     everest_table,
     knockout_cup_rows,
@@ -22,14 +30,13 @@ from services.fpl_service import (
     fetch_entry_event_picks,
 )
 from services.lps_fpl import latest_checked_lps_gw, load_lps_replay
+from services.slammers import SLAMMER_TITLES
+from services.slammers_fpl import load_slammers
 from services.snapshots import get_or_capture_league_rank_snapshot
 
-LEDGER_PATH = BASE_DIR / "data" / "winners_ledger_2025_26.json"
+LEDGER_PATH = WINNERS_LEDGER_ARCHIVES["2025/26"]
 
 PAYOUTS = {
-    "gw_slammer": 1800,
-    "gw_second": 1100,
-    "gw_third": 700,
     "manager_of_season": 15000,
     "second_place": 8000,
     "third_place": 6000,
@@ -118,7 +125,9 @@ def _score_groups(df: pd.DataFrame) -> List[Dict[str, Any]]:
     return groups
 
 
-def _gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
+def _legacy_gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
+    """Reproduce the 2025/26 archive with its original tie and rounding rules."""
+    first_wc, second_wc, third_wc = SLAMMER_PRIZES_WC_BY_SEASON["2025/26"]
     entries = []
 
     for gw in range(1, 39):
@@ -137,13 +146,13 @@ def _gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
                     f"Gameweek Slammer GW{gw}",
                     f"{row['GWPoints']} net points",
                     "Winner",
-                    PAYOUTS["gw_slammer"],
+                    first_wc,
                     "Gameweek Slammers",
                 )
             )
         elif first["size"] == 2:
             winners = [df.loc[index] for index in first["indices"]]
-            payout = _split_pot(PAYOUTS["gw_slammer"] + PAYOUTS["gw_second"], winners)
+            payout = _split_pot(first_wc + second_wc, winners)
             for row in winners:
                 entries.append(
                     _entry(
@@ -159,7 +168,7 @@ def _gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
         else:
             winners = [df.loc[index] for index in first["indices"]]
             payout = _split_pot(
-                PAYOUTS["gw_slammer"] + PAYOUTS["gw_second"] + PAYOUTS["gw_third"],
+                first_wc + second_wc + third_wc,
                 winners,
             )
             for row in winners:
@@ -179,7 +188,7 @@ def _gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
         for group in groups[1:]:
             rows = [df.loc[index] for index in group["indices"]]
             if group["start_pos"] == 2:
-                payout = _split_pot(PAYOUTS["gw_second"], rows)
+                payout = _split_pot(second_wc, rows)
                 for row in rows:
                     entries.append(
                         _entry(
@@ -197,7 +206,7 @@ def _gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
                 continue
 
             if group["start_pos"] == 3:
-                payout = _split_pot(PAYOUTS["gw_third"], rows)
+                payout = _split_pot(third_wc, rows)
                 for row in rows:
                     entries.append(
                         _entry(
@@ -212,6 +221,29 @@ def _gameweek_slammer_entries(league_id: int) -> List[Dict[str, Any]]:
                     )
                 break
 
+    return entries
+
+
+def _gameweek_slammer_entries(league_id: int, gameweeks: Iterable[int]) -> List[Dict[str, Any]]:
+    prizes = SLAMMER_PRIZES_WC_BY_SEASON[CURRENT_SEASON]
+    entries = []
+    for gw in gameweeks:
+        results = load_slammers(league_id, gw, prizes)
+        podium = [row for row in results if row.position <= len(prizes)]
+        counts = Counter(row.position for row in podium)
+        for row in podium:
+            position = ("Winner", "Second", "Third")[row.position - 1]
+            if row.position == 1 and counts[1] > 1:
+                position = "Joint Winner"
+            entries.append(_entry(
+                row.score.manager,
+                row.score.team,
+                f"{SLAMMER_TITLES[row.position - 1]} GW{gw}",
+                f"{row.score.net_points} net points",
+                position,
+                row.payout_wc,
+                "Gameweek Slammers",
+            ))
     return entries
 
 
@@ -411,9 +443,11 @@ def _lps_entries(league_id: int) -> List[Dict[str, Any]]:
 
 
 def build_winners_ledger(league_id: int = LEAGUE_ID) -> Dict[str, Any]:
+    if latest_checked_lps_gw(fetch_bootstrap_static()) < 38:
+        raise ValueError(f"The {CURRENT_SEASON} winners' ledger requires all gameweeks to be finalized.")
     entries: List[Dict[str, Any]] = []
     entries.extend(_overall_entries(league_id))
-    entries.extend(_gameweek_slammer_entries(league_id))
+    entries.extend(_gameweek_slammer_entries(league_id, range(1, 39)))
     entries.extend(_iron_man_entries(league_id))
     entries.extend(_lps_entries(league_id))
 
@@ -475,7 +509,7 @@ def build_winners_ledger(league_id: int = LEAGUE_ID) -> Dict[str, Any]:
         )
 
     return {
-        "season": "2025-26",
+        "season": CURRENT_SEASON.replace("/", "-"),
         "currency": "WC",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "league_id": league_id,
@@ -483,7 +517,9 @@ def build_winners_ledger(league_id: int = LEAGUE_ID) -> Dict[str, Any]:
     }
 
 
-def save_winners_ledger(path: Path = LEDGER_PATH, league_id: int = LEAGUE_ID) -> Dict[str, Any]:
+def save_winners_ledger(path: Path = CURRENT_WINNERS_LEDGER_PATH, league_id: int = LEAGUE_ID) -> Dict[str, Any]:
+    if any(path.resolve() == archive.resolve() for archive in WINNERS_LEDGER_ARCHIVES.values()):
+        raise ValueError("Published winners' ledger archives are read-only.")
     ledger = build_winners_ledger(league_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(ledger, indent=2, ensure_ascii=False), encoding="utf-8")

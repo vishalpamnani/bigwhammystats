@@ -5,12 +5,16 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from services.winners_ledger import LEDGER_PATH, save_winners_ledger
+from config import CURRENT_WINNERS_LEDGER_PATH
+from services.winners_ledger import save_winners_ledger
 
 
 def main() -> None:
-    ledger = save_winners_ledger()
-    print(f"Saved {len(ledger.get('entries', []))} ledger entries to {LEDGER_PATH}")
+    try:
+        ledger = save_winners_ledger()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    print(f"Saved {len(ledger.get('entries', []))} ledger entries to {CURRENT_WINNERS_LEDGER_PATH}")
 
 
 if __name__ == "__main__":

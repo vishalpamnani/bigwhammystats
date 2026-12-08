@@ -4,17 +4,11 @@ import pandas as pd
 import streamlit as st
 
 from config import LEAGUE_ID
-from services.fpl_service import CACHE_TTL, fetch_bootstrap_static
+from services.fpl_service import fetch_bootstrap_static
 from services.lps import LPS_REPLAY_CACHE_VERSION, LpsReplay, LpsReplayError
-from services.lps_fpl import latest_checked_lps_gw, load_lps_replay
+from services.lps_fpl import cached_replay, latest_checked_lps_gw
 from services.lps_history import LpsHistoryRow, elimination_history, filter_elimination_history
 from utils import add_logo_fixed
-
-
-@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
-def cached_replay(league_id: int, through_gw: int, replay_cache_version: int):
-    """Cache the replay by league, gameweek, and replay version."""
-    return load_lps_replay(league_id, through_gw)
 
 
 def show_unfinished_gameweek(selected_gw: int, latest_completed_gw: int):

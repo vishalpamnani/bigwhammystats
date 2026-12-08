@@ -1,7 +1,9 @@
 from functools import cache
 from typing import Any
 
-from services.fpl_service import fetch_all_league_standings, fetch_entry_history
+import streamlit as st
+
+from services.fpl_service import CACHE_TTL, fetch_all_league_standings, fetch_entry_history
 from services.lps import LpsReplay, LpsReplayError, LpsScore, replay_lps
 
 
@@ -49,3 +51,9 @@ def load_lps_replay(
         return LpsScore(entry_id, gross, hits, total)
 
     return by_entry, replay_lps(by_entry, through_gw, score_for)
+
+
+@st.cache_data(ttl=CACHE_TTL, show_spinner=False)
+def cached_replay(league_id: int, through_gw: int, replay_cache_version: int):
+    """Cache the replay by league, gameweek, and replay version."""
+    return load_lps_replay(league_id, through_gw)

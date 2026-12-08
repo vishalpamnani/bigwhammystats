@@ -1,41 +1,44 @@
 import pandas as pd
 import streamlit as st
 
+from config import CURRENT_SEASON, SLAMMER_PRIZES_WC_BY_SEASON
+from services.slammers import SLAMMER_TITLES
 from utils import add_logo_fixed
 
 
 st.set_page_config(page_title="Awards & Rules", layout="wide")
 add_logo_fixed("TBWlogo.png", width=120, top=20, left=16)
 
-st.title("🏆 The Big Whammy 2026-27")
+st.title(f"🏆 The Big Whammy {CURRENT_SEASON.replace('/', '-')}")
 st.caption("Awards, rules, and prize distribution")
 
 st.subheader("Awards & Prize Money")
 st.caption("WC = Whammy Coins")
 
+slammer_prizes = SLAMMER_PRIZES_WC_BY_SEASON[CURRENT_SEASON]
 awards = [
     {
-        "award": "Gameweek Slammer",
-        "prize": "1,900 WC × 38",
+        "award": SLAMMER_TITLES[0],
+        "prize": f"{slammer_prizes[0]:,} WC × 38",
         "rules": [
             "This award will be given to the Participant who gets the highest net points (GW score minus transfer hits) in a Gameweek.",
             "The points will be strictly calculated based on the game week (GW) on the Fantasy Premier League (FPL) website.",
-            "The Big Whammy TIE system — In case of a tie for GW Slammer, the total prize (1600 + 900) money of the Gameweek and Second Gameweek Slammer will be divided amongst the two tied participants. In this case, the next highest points will directly become the Third Gameweek Slammer.",
+            "Tied Slammers share the prizes for the winning positions their group occupies. Each share is rounded down to the nearest whole WC, and any remainder is left unawarded.",
         ],
     },
     {
-        "award": "Second Gameweek Slammer",
-        "prize": "1,200 WC × 38",
+        "award": SLAMMER_TITLES[1],
+        "prize": f"{slammer_prizes[1]:,} WC × 38",
         "rules": [
-            "This award will be given to the Participant who gets the second-highest points in a Gameweek.",
+            "This award goes to the participant or tied group ranked second on net gameweek points.",
             "In case of a tie for the second GW Slammer, the aforementioned TIE system will be used.",
         ],
     },
     {
-        "award": "Third Gameweek Slammer",
-        "prize": "700 WC × 38",
+        "award": SLAMMER_TITLES[2],
+        "prize": f"{slammer_prizes[2]:,} WC × 38",
         "rules": [
-            "This award will be given to the Participant who gets the third-highest points in a Gameweek.",
+            "This award goes to the participant or tied group ranked third on net gameweek points.",
             "In case of a tie for the third GW Slammer, the aforementioned TIE system will be used.",
         ],
     },
@@ -197,7 +200,7 @@ general_rules = [
     "In case of a tie of points for any isolated award, the Prize will be split irrespective of the overall points or their position in the FPL table, or any other factor. The Prize Pot will be split, unless an overriding rule says otherwise.",
     "The Big Whammy TIE system: In case of a tie in positions where there are ranks or runner-ups, the total of the Prize money will be split.",
     "E.g.: If the 2nd and 3rd are tied at the same points, they will split the total prize money for 2nd and 3rd place between the two of them. The next prize will be directly in 4th place.",
-    "E.g.: If GW Slammer is tied, then GW Slammer + GW Slammer runner-up prize will be split between the 2 tied participants at the top. There will be no runner-up prize in this case. If the runner-up spot is tied, the runner-up prize will be split between the two.",
+    "For Weekly Slammers, two tied for first share the first and second prizes. Two tied for second share the second and third prizes. Managers tied for third share the third prize. The next rank follows the positions occupied by the tied group.",
     "The use of your wildcards, bench boost, triple captain, or Free Hit will not affect your liability to any of the awards in any way, except for No Chips Everest.",
     "Payment for all awards will be made online, and your confirmation emails to the same are expected.",
     "Participants may compete with multiple teams without compromising fairness, given that the prize pool is augmented accordingly.",
